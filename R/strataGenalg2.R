@@ -1,3 +1,18 @@
+# ==============================================================================
+# File:      strataGenalg2.R
+# Functions: strataGenalg2() [internal]
+#
+# Purpose:
+#   Runs the genetic algorithm (rbga2()) for one domain with the "continuous"
+#   method: the evaluation function (evaluate(), defined inside) converts a
+#   chromosome into cut points of the X variables, assigns each unit to the
+#   stratum given by the maximum interval index over the variables, builds the
+#   strata with aggrStrata2() and computes the Bethel sample size.
+#   Each gene g in [0, 1] is the cut point min(X_j) + g * (max(X_j) - min(X_j))
+#   (until version 1.6 it was g * max(X_j): with variables far from zero most
+#   of the genes fell below min(X_j) and produced empty strata).
+# ==============================================================================
+
 strataGenalg2 <- function (
     errors, 
     frame, 
@@ -14,7 +29,8 @@ strataGenalg2 <- function (
     suggestions, 
     realAllocation, 
     writeFiles, 
-    showPlot
+    showPlot,
+    mut_factor = 0.05
 )
 {
   mutationChance <- mut_chance
@@ -38,7 +54,8 @@ evaluate <- function(dataset,
   for(j in 1:nX){
       ini=(j-1)*(NROW(v)/nX)+1
       fin=j*(NROW(v)/nX)
-      eval(parse(text=paste("v",j,"<-string[ini:fin]*max(frame$ZZ",j,")",sep="")))
+      # cut points encoded in [0, 1] over the range [min, max] of X_j
+      eval(parse(text=paste("v",j,"<-min(frame$ZZ",j,")+string[ini:fin]*(max(frame$ZZ",j,")-min(frame$ZZ",j,"))",sep="")))
       eval(parse(text=paste("x",j,"_cuts<-as.data.frame(v",j,"[order(v",j,")],stringsAsFactors = TRUE)",sep="")))
       eval(parse(text=paste("x",j,"_cuts<-as.data.frame(rbind(min(frame$ZZ",j,")",",x",j,"_cuts,max(frame$ZZ",j,")),stringsAsFactors = TRUE)",sep="")))
       eval(parse(text=paste("x",j,"_cuts$lim<-x",j,"_cuts$`v",j,"[order(v",j,")]`",sep="")))
@@ -60,20 +77,18 @@ evaluate <- function(dataset,
     frame$X1 <- as.numeric(frame$X1)
   }
   frame$X1 <- as.numeric(frame$X1)
-  strata <- buildStrataDF(frame,model=model,progress = FALSE,verbose=FALSE)
+  strata <- buildStrataDF(frame,model_=model,progress = FALSE,verbose=FALSE)
   if (strcens == TRUE) {
     stratatot <- rbind(strata,cens)
-    soluz <- bethel(stratatot, 
+    soluz <- bethel_cpp(stratatot, 
                     errors, 
                     minnumstr, 
-                    printa = FALSE,
                     realAllocation = realAllocation)
   }
   if (strcens == FALSE) {
-    soluz <- bethel(strata, 
+    soluz <- bethel_cpp(strata, 
                     errors, 
                     minnumstr, 
-                    printa = FALSE,
                     realAllocation = realAllocation)
   }
   size <- sum(soluz)
@@ -109,12 +124,13 @@ rbga.results = rbga2(
                     pops,
                     iter,
                     mutationChance,
-                    mutationFactor=0.5,
+                    mutationFactor=mut_factor,
                     elitism,
                     monitorFunc=monitor, 
                     evalFunc=evaluate, 
-                    verbose=FALSE,
-                    showPlot)
+                    verbose=FALSE)
+# (showPlot is not passed: positionally it ended in rbga showSettings and
+#  printed the GA settings; the monitor function reads showPlot directly)
 
 # title(paste("Best solution: ",round(min(rbga.results$best),2)))
 # Reconstruction of the optimal solution    
@@ -128,7 +144,8 @@ v<-string
 for(j in 1:nX){
   ini=(j-1)*(NROW(v)/nX)+1
   fin=j*(NROW(v)/nX)
-  eval(parse(text=paste("v",j,"<-string[ini:fin]*max(frame$ZZ",j,")",sep="")))
+  # cut points encoded in [0, 1] over the range [min, max] of X_j
+  eval(parse(text=paste("v",j,"<-min(frame$ZZ",j,")+string[ini:fin]*(max(frame$ZZ",j,")-min(frame$ZZ",j,"))",sep="")))
   eval(parse(text=paste("x",j,"_cuts<-as.data.frame(v",j,"[order(v",j,")],stringsAsFactors = TRUE)",sep="")))
   eval(parse(text=paste("x",j,"_cuts<-as.data.frame(rbind(min(frame$ZZ",j,")",",x",j,"_cuts,max(frame$ZZ",j,")),stringsAsFactors = TRUE)",sep="")))
   eval(parse(text=paste("x",j,"_cuts$lim<-x",j,"_cuts$`v",j,"[order(v",j,")]`",sep="")))
@@ -150,22 +167,20 @@ if (max(levels(frame$X1)) > length(levels(frame$X1))) {
   frame$X1 <- as.numeric(frame$X1)
 }
 frame$X1 <- as.numeric(frame$X1)
-strata <- buildStrataDF(frame,model=model,progress = FALSE,verbose=FALSE)
+strata <- buildStrataDF(frame,model_=model,progress = FALSE,verbose=FALSE)
 if (strcens == TRUE) {
   stratatot <- rbind(strata,cens)
-  soluz <- bethel(stratatot, 
+  soluz <- bethel_cpp(stratatot, 
                   errors, 
                   minnumstr, 
-                  printa = FALSE,
                   realAllocation = realAllocation)
   risulta <- cbind(strata, soluz[-length(soluz)])
   colnames(risulta)[ncol(risulta)] <- "SOLUZ"
 }
 if (strcens == FALSE) {
-  soluz <- bethel(strata, 
+  soluz <- bethel_cpp(strata, 
                   errors, 
                   minnumstr, 
-                  printa = FALSE,
                   realAllocation = realAllocation)
   risulta <- cbind(strata, soluz)
 }

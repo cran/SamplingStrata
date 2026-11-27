@@ -1,3 +1,16 @@
+# ==============================================================================
+# File:      strataGenalgSpatial.R
+# Functions: strataGenalgSpatial() [internal]
+#
+# Purpose:
+#   Runs the genetic algorithm (rbgaSpatial()) for one domain with the
+#   "spatial" method: as strataGenalg2(), but the strata are built with
+#   buildStrataDFSpatial(), i.e. including the prediction-error variance and the
+#   spatial autocorrelation (range, kappa, nugget, vgm_model) in the variance.
+#   Each gene g in [0, 1] is the cut point min(X_j) + g * (max(X_j) - min(X_j))
+#   (until version 1.6 it was g * max(X_j)).
+# ==============================================================================
+
 strataGenalgSpatial <- function (
     errors, 
     frame, 
@@ -6,6 +19,8 @@ strataGenalgSpatial <- function (
     fitting,
     range,
     kappa,
+    nugget,
+    vgm_model,
     ncuts,
     dominio, 
     minnumstr, 
@@ -16,7 +31,8 @@ strataGenalgSpatial <- function (
     suggestions, 
     realAllocation, 
     writeFiles, 
-    showPlot
+    showPlot,
+    mut_factor = 0.05
 )
 {
   mutationChance <- mut_chance
@@ -30,6 +46,8 @@ evaluate <- function(dataset,
                      fitting,
                      range,
                      kappa,
+                     nugget,
+                     vgm_model,
                      minnumstr,
                      errors,
                      string=c(),
@@ -43,7 +61,8 @@ evaluate <- function(dataset,
   for(j in 1:nX){
       ini=(j-1)*(NROW(v)/nX)+1
       fin=j*(NROW(v)/nX)
-      eval(parse(text=paste("v",j,"<-string[ini:fin]*max(frame$ZZ",i,")",sep="")))
+      # cut points encoded in [0, 1] over the range [min, max] of X_j
+      eval(parse(text=paste("v",j,"<-min(frame$ZZ",j,")+string[ini:fin]*(max(frame$ZZ",j,")-min(frame$ZZ",j,"))",sep="")))
       eval(parse(text=paste("x",j,"_cuts<-as.data.frame(v",j,"[order(v",j,")],stringsAsFactors = TRUE)",sep="")))
       eval(parse(text=paste("x",j,"_cuts<-as.data.frame(rbind(min(frame$ZZ",j,")",",x",j,"_cuts,max(frame$ZZ",j,")),stringsAsFactors = TRUE)",sep="")))
       eval(parse(text=paste("x",j,"_cuts$lim<-x",j,"_cuts$`v",j,"[order(v",j,")]`",sep="")))
@@ -70,20 +89,20 @@ evaluate <- function(dataset,
                                  range=range,
                                  kappa=kappa,
                                  progress=FALSE,
-                                 verbose=FALSE)
+                                 verbose=FALSE,
+                                 nugget=nugget,
+                                 vgm_model=vgm_model)
   if (strcens == TRUE) {
     stratatot <- rbind(strata,cens)
-    soluz <- bethel(stratatot, 
-                    errors, 
-                    minnumstr, 
-                    printa = FALSE,
+    soluz <- bethel_cpp(stratatot,
+                    errors,
+                    minnumstr,
                     realAllocation = realAllocation)
   }
   if (strcens == FALSE) {
-    soluz <- bethel(strata, 
-                    errors, 
-                    minnumstr, 
-                    printa = FALSE,
+    soluz <- bethel_cpp(strata,
+                    errors,
+                    minnumstr,
                     realAllocation = realAllocation)
   }
   size <- sum(soluz)
@@ -112,6 +131,8 @@ rbga.results = rbgaSpatial(
                     fitting,
                     range,
                     kappa,
+                    nugget,
+                    vgm_model,
                     minnumstr,
                     errors,
                     ncuts,
@@ -121,12 +142,13 @@ rbga.results = rbgaSpatial(
                     pops,
                     iter,
                     mutationChance,
-                    mutationFactor=0.5,
+                    mutationFactor=mut_factor,
                     elitism,
                     monitorFunc=monitor, 
                     evalFunc=evaluate, 
-                    verbose=FALSE,
-                    showPlot)
+                    verbose=FALSE)
+# (showPlot is not passed: positionally it ended in rbga showSettings and
+#  printed the GA settings; the monitor function reads showPlot directly)
 
 # title(paste("Best solution: ",round(min(rbga.results$best),2)))
 # Reconstruction of the optimal solution    
@@ -140,7 +162,8 @@ v<-string
 for(j in 1:nX){
   ini=(j-1)*(NROW(v)/nX)+1
   fin=j*(NROW(v)/nX)
-  eval(parse(text=paste("v",j,"<-string[ini:fin]*max(frame$ZZ",i,")",sep="")))
+  # cut points encoded in [0, 1] over the range [min, max] of X_j
+  eval(parse(text=paste("v",j,"<-min(frame$ZZ",j,")+string[ini:fin]*(max(frame$ZZ",j,")-min(frame$ZZ",j,"))",sep="")))
   eval(parse(text=paste("x",j,"_cuts<-as.data.frame(v",j,"[order(v",j,")],stringsAsFactors = TRUE)",sep="")))
   eval(parse(text=paste("x",j,"_cuts<-as.data.frame(rbind(min(frame$ZZ",j,")",",x",j,"_cuts,max(frame$ZZ",j,")),stringsAsFactors = TRUE)",sep="")))
   eval(parse(text=paste("x",j,"_cuts$lim<-x",j,"_cuts$`v",j,"[order(v",j,")]`",sep="")))
@@ -167,22 +190,22 @@ strata <- buildStrataDFSpatial(dataset=frame,
                                range=range,
                                kappa=kappa,
                                progress=FALSE,
-                               verbose=FALSE)
+                               verbose=FALSE,
+                               nugget=nugget,
+                                 vgm_model=vgm_model)
 if (strcens == TRUE) {
   stratatot <- rbind(strata,cens)
-  soluz <- bethel(stratatot, 
+  soluz <- bethel_cpp(stratatot, 
                   errors, 
                   minnumstr, 
-                  printa = FALSE,
                   realAllocation = realAllocation)
   risulta <- cbind(strata, soluz[-length(soluz)])
   colnames(risulta)[ncol(risulta)] <- "SOLUZ"
 }
 if (strcens == FALSE) {
-  soluz <- bethel(strata, 
+  soluz <- bethel_cpp(strata, 
                   errors, 
                   minnumstr, 
-                  printa = FALSE,
                   realAllocation = realAllocation)
   risulta <- cbind(strata, soluz)
 }

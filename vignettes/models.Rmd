@@ -1,8 +1,21 @@
 ---
 title: "Use of models in SamplingStrata"
 author: "Marco Ballin, Giulio Barcaroli"
-date: "`r Sys.Date()`"
-output: rmarkdown::html_vignette
+date: "2026-11-25"
+# output: rmarkdown::html_vignette
+output: 
+  bookdown::html_document2:
+    df_print: kable
+    highlight: tango
+    number_sections: yes
+    theme: flatly
+    toc: yes
+    toc_depth: 2
+    toc_float:
+      collapsed: no
+      smooth_scroll: yes
+    toc_title: spsur vs spse
+    # code_folding: hide
 bibliography: SamplingStrata.bib
 vignette: >
   %\VignetteIndexEntry{Use of models in SamplingStrata}
@@ -11,11 +24,7 @@ vignette: >
   \usepackage[utf8]{inputenc}
 ---
 
-```{r setup, include=FALSE}
-options(width = 999)
-knitr::opts_chunk$set(echo = TRUE, fig.width=6, fig.height=4)
 
-```
 
 
 # Handling Anticipated Variance
@@ -25,7 +34,7 @@ Of course, this assumption is seldom expected to hold.
 The situation in which some proxy variables are available in the frame is much more likely to happen. In these situations, instead
 of directly indicating the real target variables, proxy ones are named as Y's.
 By so doing, there is no guarantee that the final stratification and allocation can ensure the compliance to the set of precision constraints.  
-In order to take into account this problem, and to limit the risk of overestimating the expected precision levels of the optimized solution, it is possible to carry out the optimization by  considering, instead of the expected coefficients of variation related to proxy variables, the anticipated coefficients of variation (ACV) that depend on the model that is possile to fit on couples of real target variables and proxy ones.
+In order to take into account this problem, and to limit the risk of overestimating the expected precision levels of the optimized solution, it is possible to carry out the optimization by  considering, instead of the expected coefficients of variation related to proxy variables, the anticipated coefficients of variation (ACV) that depend on the model that is possible to fit on couples of real target variables and proxy ones.
 
 In the current implementation, the following restrictions hold:
 
@@ -100,60 +109,151 @@ A suitable number to be given to the *nbins* parameter can be found by trying di
 Consider the following example, based on the dataset *swissmunicipalities* available in the package.
 
 
-```{r, eval = T, message=F}
+
+``` r
 library(SamplingStrata)
 data("swissmunicipalities")
 swissmunicipalities$id <- c(1:nrow(swissmunicipalities))
 swissmunicipalities$dom <- 1
-head(swissmunicipalities[,c(3,4,5,6,9,22)])
+head(swissmunicipalities[,c(3,4,5,6,7,10,23)])
+```
+
+```
+##   REG  COM        Nom HApoly Surfacesbois Airbat POPTOT
+## 1   4  261     Zurich   8781         2326   2884 363273
+## 2   1 6621     Geneve   1593           67    773 177964
+## 3   3 2701      Basel   2391           97   1023 166558
+## 4   2  351       Bern   5162         1726   1070 128634
+## 5   1 5586   Lausanne   4136         1635    856 124914
+## 6   4  230 Winterthur   6787         2807    972  90483
+```
+
+``` r
+cor(swissmunicipalities[,c(6,7,10,23)])
+```
+
+```
+##                 HApoly Surfacesbois    Airbat    POPTOT
+## HApoly       1.0000000    0.8094731 0.2075253 0.1060809
+## Surfacesbois 0.8094731    1.0000000 0.2222185 0.1056776
+## Airbat       0.2075253    0.2222185 1.0000000 0.9270286
+## POPTOT       0.1060809    0.1056776 0.9270286 1.0000000
 ```
 
 Let us assume that in the sampling frame only variables *total population* (*POPTOT*) and 
-*total area* (*HApoly*) is available for all municipalities, while *buildings area* (*Airbat*)
-and *woods area* (*Surfacesbois*) are available only on a sample of 500 municipalities.
+*total area* (*HApoly*) are available for all municipalities, while *buildings area* (*Airbat*)
+and *wooded area* (*Surfacesbois*) are available only on a sample of 500 municipalities.
 
-```{r, eval = T}
+
+``` r
 set.seed(1234)
 swiss_sample <- swissmunicipalities[sample(c(1:nrow(swissmunicipalities)),500),]
 ```
 
 
-In this subset we can fit models between POPTOT and the two variables that we assume are the target of our survey.
+In this subset we can fit models between POPTOT and HAPOLY and the two variables that we assume are the target of our survey.
 
 One model for *buildings area* and *total population*:
 
-```{r, eval = T}
+
+``` r
 mod_Airbat_POPTOT <- lm(swiss_sample$Airbat ~ swiss_sample$POPTOT)
 summary(mod_Airbat_POPTOT)
 ```
 
-and one model for *woods area* and *total area*:
+```
+## 
+## Call:
+## lm(formula = swiss_sample$Airbat ~ swiss_sample$POPTOT)
+## 
+## Residuals:
+##      Min       1Q   Median       3Q      Max 
+## -143.380  -12.223   -4.391    7.336  208.728 
+## 
+## Coefficients:
+##                      Estimate Std. Error t value Pr(>|t|)    
+## (Intercept)         1.968e+01  1.320e+00   14.90   <2e-16 ***
+## swiss_sample$POPTOT 1.192e-02  2.854e-04   41.78   <2e-16 ***
+## ---
+## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+## 
+## Residual standard error: 25.49 on 498 degrees of freedom
+## Multiple R-squared:  0.778,	Adjusted R-squared:  0.7776 
+## F-statistic:  1745 on 1 and 498 DF,  p-value: < 2.2e-16
+```
 
-```{r, eval = T}
+and one model for *wooded area* and *total area*:
+
+
+``` r
 mod_Surfacesbois_HApoly <- lm(swiss_sample$Surfacesbois ~ swiss_sample$HApoly)
 summary(mod_Surfacesbois_HApoly)
 ```
 
+```
+## 
+## Call:
+## lm(formula = swiss_sample$Surfacesbois ~ swiss_sample$HApoly)
+## 
+## Residuals:
+##     Min      1Q  Median      3Q     Max 
+## -3979.1  -152.5   -87.7    98.0  2107.3 
+## 
+## Coefficients:
+##                      Estimate Std. Error t value Pr(>|t|)    
+## (Intercept)         1.545e+02  1.921e+01   8.043 6.46e-15 ***
+## swiss_sample$HApoly 1.997e-01  7.415e-03  26.932  < 2e-16 ***
+## ---
+## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+## 
+## Residual standard error: 371.1 on 498 degrees of freedom
+## Multiple R-squared:  0.5929,	Adjusted R-squared:  0.5921 
+## F-statistic: 725.4 on 1 and 498 DF,  p-value: < 2.2e-16
+```
+
 We calculate the heteroscedasticity index and associated prediction standard error for both models:
 
-```{r, eval = T}
+
+``` r
 Airbat <- computeGamma(mod_Airbat_POPTOT$residuals,
              swiss_sample$POPTOT,
              nbins = 10)
+```
+
+![](fig/unnamed-chunk-5-1.png)
+
+``` r
 Airbat
 ```
 
+```
+##     gamma     sigma  r.square 
+## 0.6419641 0.1220129 0.9535845
+```
 
-```{r, eval = T}
+
+
+``` r
 Surfacesbois <- computeGamma(mod_Surfacesbois_HApoly$residuals,
              swiss_sample$HApoly,
              nbins = 10)
+```
+
+![](fig/unnamed-chunk-6-1.png)
+
+``` r
 Surfacesbois
+```
+
+```
+##     gamma     sigma  r.square 
+## 0.8911053 0.3582789 0.9931305
 ```
 
 We now proceed in building the *model* dataframe using the above models:
 
-```{r, eval = T}
+
+``` r
 model <- NULL
 model$beta[1] <- mod_Airbat_POPTOT$coefficients[2]
 model$sig2[1] <- Airbat[2]^2
@@ -167,11 +267,18 @@ model <- as.data.frame(model)
 model
 ```
 
+```
+##         beta       sig2   type     gamma
+## 1 0.01192162 0.01488715 linear 0.6419641
+## 2 0.19970325 0.12836378 linear 0.8911053
+```
+
 
 We define the *sampling frame* in this way:
 
 
-```{r, eval = T}
+
+``` r
 frame <- buildFrameDF(swissmunicipalities,
                       id = "COM",
                       domainvalue = "dom",
@@ -187,7 +294,8 @@ Note that the explanatory variables in the models have been set as both target v
 
 We set 5% precision constraint on both variables:
 
-```{r, eval = T}
+
+``` r
 cv <- as.data.frame(list(DOM=rep("DOM1",1),
                          CV1=rep(0.05,1),
                          CV2=rep(0.05,1),
@@ -196,10 +304,16 @@ cv <- as.data.frame(list(DOM=rep("DOM1",1),
 cv
 ```
 
+```
+##    DOM  CV1  CV2 domainvalue
+## 1 DOM1 0.05 0.05           1
+```
+
 
 We can now proceed with the optimization step:
 
-```{r, eval = FALSE}
+
+``` r
 set.seed(1234)
 solution <- optimStrata(
     method = "continuous",
@@ -209,49 +323,58 @@ solution <- optimStrata(
     iter = 25, 
     pops = 20, 
     parallel = FALSE,
-    nStrata = 5)
-
-# *** Domain :  1   1
-#  Number of strata :  2896
-# GA Settings
-#   Population size       = 20
-#   Number of Generations = 25
-#   Elitism               = 4
-#   Mutation Chance       = 0.111111111111111
-# 
-# 
-# 
-#  *** Sample cost:  295.1979
-#  *** Number of strata:  5
-#  *** Sample size :  296
-#  *** Number of strata :  5
-# ---------------------------
-
+    nStrata = 5,
+    showPlot = FALSE,
+    writeFiles = FALSE)
 ```
 
-![](models_figures/unnamed-chunk-10-1.png)
+```
+## 
+## Input data have been checked and are compliant with requirements
+## 
+## -------------------------------------------------------
+##  *** Domain :  1
+##  Number of strata :  2896
+##  *** Sample cost:  366.2937
+##  *** Number of strata:  5
+```
 
-What about the expected CVs? We attribute the real values of Airbat and Surfacesbois to the Ys of obtained *framenew* and run the simulation:
+![](fig/unnamed-chunk-10-1.png)
+
+```
+## 
+##  *** Sample size :  367
+##  *** Number of strata :  5
+## ---------------------------
+```
 
 
-```{r, eval = FALSE}
+What about the expected CV's? We attribute the real values of Airbat and Surfacesbois to the Ys of obtained *framenew* and run the simulation:
+
+
+
+``` r
 outstrata <- solution$aggr_strata
 framenew <- solution$framenew
 framenew$Y3 <- framenew$AIRBAT
 framenew$Y4 <- framenew$SURFACESBOIS
 results <- evalSolution(framenew, outstrata, 500, progress = FALSE)
 results$coeff_var
-#      CV1    CV2    CV3    CV4  dom
-# 1 0.0369 0.0241 0.0352 0.0366 DOM1
+```
+
+```
+##      CV1    CV2    CV3   CV4  dom
+## 1 0.0407 0.0284 0.0347 0.042 DOM1
 ```
 
 The first two CVs pertain to the proxy available variables, namely *total population* and *total area*, while the last two
-regard respectively *buildings area* and *woods area*: they are more than compliant with the precision constraint of 5%.
+regard respectively *buildings area* and *wooded area*: they are more than compliant with the precision constraint of 5%.
 
 What if we did not use the information contained in models?
-We run the same optimization step without indication of *model* parameter:
+We run the same optimization step without indicating any model parameter:
 
-```{r, eval = FALSE}
+
+``` r
 set.seed(1234)
 solution <- optimStrata(
     method = "continuous",
@@ -261,38 +384,48 @@ solution <- optimStrata(
     iter = 25, 
     pops = 20, 
     parallel = FALSE,
-    nStrata = 5)
-
-#  *** Domain :  1   1
-#  Number of strata :  2896
-# GA Settings
-#   Population size       = 20
-#   Number of Generations = 25
-#   Elitism               = 4
-#   Mutation Chance       = 0.111111111111111
-# 
-# 
-# 
-#  *** Sample cost:  151.9848
-#  *** Number of strata:  5
-#  *** Sample size :  152
-#  *** Number of strata :  5
+    nStrata = 5,
+    showPlot = FALSE,
+    writeFiles = FALSE)
 ```
 
-![](models_figures/unnamed-chunk-12-1.png)
+```
+## 
+## Input data have been checked and are compliant with requirements
+## 
+## -------------------------------------------------------
+##  *** Domain :  1
+##  Number of strata :  2896
+##  *** Sample cost:  258.4801
+##  *** Number of strata:  5
+```
+
+![](fig/unnamed-chunk-12-1.png)
+
+```
+## 
+##  *** Sample size :  258
+##  *** Number of strata :  5
+## ---------------------------
+```
+
 
 We obtain a solution that requires a much lower sample size to satisfy the precision constraints on the Ys. But as we did not consider the anticipated variance on the real target variables, we pay a price in terms of expected CVs on them:
 
 
-```{r, eval = FALSE}
+
+``` r
 outstrata <- solution$aggr_strata
 framenew <- solution$framenew
 framenew$Y3 <- framenew$AIRBAT
 framenew$Y4 <- framenew$SURFACESBOIS
 results <- evalSolution(framenew, outstrata, 500, progress = FALSE)
 results$coeff_var
-#      CV1    CV2    CV3    CV4  dom
-# 1 0.0501 0.0491 0.0502 0.0686 DOM1
+```
+
+```
+##      CV1    CV2    CV3    CV4  dom
+## 1 0.0475 0.0486 0.0429 0.0683 DOM1
 ```
 
 Norwithstanding the non inclusion of the models in the optimization step, the CV related to *buildings area* is still inside the limit of the 5%: this is most likely due to the high correlation between *buildings area* and *total population*. While the lower correlation between the *total area* and *woods area* determines the non compliance of the expected CV of *woods area* that was instead guaranted using the related model.

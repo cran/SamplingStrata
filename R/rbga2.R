@@ -1,3 +1,14 @@
+# ==============================================================================
+# File:      rbga2.R
+# Functions: rbga2() [internal]
+#
+# Purpose:
+#   Genetic algorithm with real-valued chromosomes in [0, 1] (cut points of the
+#   X variables) used by the "continuous" method (strataGenalg2()). Modified
+#   version of the function in the package "genalg", taking the frame and the
+#   precision constraints as arguments of the evaluation function.
+# ==============================================================================
+
 # It optimizes a binary chromosome using a genetic algorithm.
 #
 #----- Modification
@@ -51,6 +62,10 @@ rbga2 <- function(dataset,
     if (iters < 1) {
         stop("The number of iterations must be at least 1.");
     }
+    # elitism = elitism_rate * popSize may be non-integer: with a fractional
+    # value the index ranges 1:elitism and (elitism+1):popSize leave the last
+    # individual of each new generation empty (NA)
+    elitism = floor(elitism)
     if (!(elitism < popSize)) {
         stop("The population size must be greater than the elitism.");
     }

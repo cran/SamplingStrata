@@ -1,3 +1,15 @@
+# ==============================================================================
+# File:      strataGenalg.R
+# Functions: strataGenalg() [internal]
+#
+# Purpose:
+#   Runs the genetic algorithm (rbga()) for one domain with the "atomic"
+#   method: defines the evaluation function (aggregation of atomic strata by
+#   aggrStrata() and Bethel allocation) and the monitoring function, handles
+#   suggestions and take-all strata, and returns the best solution and the
+#   corresponding aggregated strata.
+# ==============================================================================
+
 # ----------------------------------------------------
 # Optimisation of sampling units multivariate
 # allocation with Genetic Algorithm together with strata
@@ -95,19 +107,20 @@ strataGenalg <- function(errors, strata, cens, strcens,
         # --------------------------------------------------------------------------
         # Chiamata funzione allocazione multivariata if (dimens <
         # initialStrata)
-        soluz <- bethel(strcor, errors, minnumstr, printa = FALSE, 
+        soluz <- bethel_cpp(strcor, errors, minnumstr, 
             realAllocation = realAllocation)
-		if (writeFiles == TRUE) {
-			sink()
-			sink(file = fileres, append = TRUE)
-		}
+        # (no sink() here: evaluate() prints nothing, and closing a sink that
+        # was not open produced the warning "no sink to remove")
         ntot <- sum(soluz)
         # if (dimens > (initialStrata-1)) ntot <- highvalue
         # cat('\nSolution: ',indices)
 #        cat("\nNumber of strata:", nrow(strcor), " Sample cost:", 
 #            ntot)
         # cat('\n',floor(indices))
-        return(ntot)
+        # the allocation per stratum is returned (sampling strata in increasing
+        # order of label, then take-all strata): rbga() uses its sum as fitness
+        # and its first elements to compute the stratum weights in the crossover
+        return(soluz)
         # print(paste('Dimensione: ',round(ntot),' Numero strata:
         # ',dimens))
     }
@@ -183,13 +196,13 @@ strataGenalg <- function(errors, strata, cens, strcens,
 # Here the change to take into account the censused strata
     if (strcens == TRUE) {
       stratatot <- rbind(strcor,cens)
-      allstrata <- bethel(stratatot,errors,minnumstr,printa=FALSE,
+      allstrata <- bethel_cpp(stratatot,errors,minnumstr,
                           realAllocation = realAllocation)
       #  soluz <- as.numeric(attributes(allstrata)$confr[1:nrow(strcor),3])
       soluz <- allstrata[1:nrow(strcor)]
     }
     if (strcens == FALSE) {
-      soluz <- bethel(strcor, errors, minnumstr, printa = FALSE,
+      soluz <- bethel_cpp(strcor, errors, minnumstr, 
                       realAllocation = realAllocation)
     }
 #-----------------------------------------------------  
@@ -198,7 +211,6 @@ strataGenalg <- function(errors, strata, cens, strcens,
 	cat("\n *** Sample cost: ", sum(soluz))
 	cat(paste("\n *** Number of strata: ", nrow(strcor)))
 	if (writeFiles == TRUE) {
-		sink()
 		sink(file = fileres, append = TRUE)
 		cat("\n *** Sample cost: ", sum(soluz))
 		cat(paste("\n *** Number of strata: ", nrow(strcor)))

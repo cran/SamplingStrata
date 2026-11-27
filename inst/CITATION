@@ -11,13 +11,13 @@ bibentry(
     person(given = "E.", family = "Willighagen"),
     person(given = "D.", family = "Zardetto")
   ),
-  year    = "2020",
-  note    = "R package version 1.5-2",
+  year    = "2026",
+  note    = "R package version 1.6",
   url     = "https://CRAN.R-project.org/package=SamplingStrata",
   textVersion = paste(
-    "G. Barcaroli, M. Ballin, H. Odendaal, D. Pagliuca, E. Willighagen, D. Zardetto (2020).",
+    "G. Barcaroli, M. Ballin, H. Odendaal, D. Pagliuca, E. Willighagen, D. Zardetto (2026).",
     "SamplingStrata: Optimal Stratification of Sampling Frames for Multipurpose Sampling Surveys.",
-    "R package version 1.5-2.",
+    "R package version 1.6.",
     "URL https://CRAN.R-project.org/package=SamplingStrata"
   )
 )

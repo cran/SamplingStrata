@@ -1,12 +1,65 @@
+# ==============================================================================
+# File:      plotStrata2d_new.R
+# Functions: plotStrata2d() [exported]
+#
+# Purpose:
+#   For the "continuous" method, draws the optimized strata of a domain as
+#   coloured regions in the plane of two stratification variables, with the
+#   frame units as points, and returns a table (formattable, if installed) with the
+#   strata information (population, allocation, ranges of the two
+#   variables).
+# ==============================================================================
+
+#' @title Plot bivariate distibutions in strata
+#'
+#' @description
+#' Plots a 2d graph showing obtained strata
+#'
+#' @param x the sampling frame
+#' @param outstrata the optimized strata
+#' @param domain a domain in the frame
+#' @param vars vars to appear in x and y axis
+#' @param labels labels to appear in x and y axis
+#'
+#' @return
+#' A formatted output containing information on the strata in the given domain
+#'
+#' @examples
+#' \dontrun{
+#' library(SamplingStrata)
+#' data("swissmunicipalities")
+#' swissmunicipalities = swissmunicipalities[swissmunicipalities$REG==1,]
+#' data("errors")
+#' swissmunicipalities$id <- c(1:nrow(swissmunicipalities))
+#' swissmunicipalities$domain = 1
+#' frame <- buildFrameDF(swissmunicipalities,
+#'                       id = "id",
+#'                       domainvalue = "REG",
+#'                       X = c("Surfacesbois","Surfacescult"),
+#'                       Y = c("Pop020", "Pop2040")
+#' )
+#' solution <- optimStrata (method = "continuous",
+#'                         errors = errors,,
+#'                         framesamp = frame,
+#'                         nStrata = 8,
+#'                         iter = 25,
+#'                         pops = 10)
+#' p <- plotStrata2d(solution$framenew,
+#'                   solution$aggr_strata,
+#'                   domain = 1,
+#'                   vars = c("X1","X2"),
+#'                   labels = c("Surfacesbois","Surfacescult"))
+#' p
+#' }
+#'
+#' @keywords survey
+#' @export
 plotStrata2d <- function (x, 
                           outstrata,
                           domain, 
                           vars, 
                           labels = NULL) 
 { 
-  if ( !requireNamespace("formattable", quietly = TRUE) ){
-    install.packages("formattable")
-  }
   x1.max <- x1.min <- x1_max <- x1_min <- x2.max <- x2.min <- x2_max <- x2_min <- NULL
   colnames(x) <- toupper(colnames(x))
   if (!domain %in% levels(as.factor(x$DOMAINVALUE)))
@@ -63,7 +116,7 @@ plotStrata2d <- function (x,
   xcuts <- round(cuts[[1]],2)
   ycuts <- round(cuts[[2]],2)
   xcuts <- c(ifelse(x1.min > 0, 0, x1.min), xcuts, x1.max)
-  ycuts <- c(ifelse(x2.min > 0, 0, x1.min), ycuts, x2.max)
+  ycuts <- c(ifelse(x2.min > 0, 0, x2.min), ycuts, x2.max)
   id <- c()
   value <- c()
   xs <- c()
@@ -125,7 +178,9 @@ plotStrata2d <- function (x,
   #                    area(col = 3) ~ color_tile("#DeF7E9", "#71CA97"),
   #                    'SamplingRate' = color_bar("#FA614B")
   #                    ))
- t <- formattable::formattable(out)
+  # formatted table if the suggested package formattable is installed,
+  # otherwise a plain data frame (no package is installed automatically)
+  t <- if (requireNamespace("formattable", quietly = TRUE)) formattable::formattable(out) else out
   
   return(t)
   

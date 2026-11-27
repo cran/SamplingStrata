@@ -1,3 +1,16 @@
+# ==============================================================================
+# File:      aggrStrata2.R
+# Functions: aggrStrata2() [exported]
+#
+# Purpose:
+#   Builds the "strata" dataframe of a domain directly from the sampling frame,
+#   given the stratum label of each unit: population size, means and standard
+#   deviations of the Y variables in each stratum. If a "model" dataframe is
+#   given, the anticipated variance (linear or loglinear model, with
+#   heteroscedasticity) is used instead of the observed one. Used by the
+#   "continuous" method (optimizeStrata2()).
+# ==============================================================================
+
 # ----------------------------------------------------
 # Function to produce the "strata" dataframe
 # starting from the available sampling frame
@@ -5,10 +18,60 @@
 # Author: Giulio Barcaroli
 # Date: August 2019
 # ----------------------------------------------------
+#' @title Builds the "strata" dataframe containing information on target variables Y's distributions in the different strata, starting from a frame
+#'
+#' @description
+#' This function builds the dataframe "strata" considering as input a given domain in the sampling frame. In case a dataframe "model" is given, the anticipated variance in the strata for each target variable is calculated
+#'
+#' @param dataset This is the name of the dataframe containing the sample data, or the frame data.
+#'   It is strictly required that auxiliary information is organised in variables named
+#'   as X1, X2, ... , Xm (there should be at least one of them) and the target variables
+#'   are denoted by Y1, Y2, ... , Yn.
+#'   In addition, in case of sample data, a variable named 'WEIGHT' must be present in the dataframe,
+#'   containing   the weigths associated to each sampling unit
+#' @param model Dataframe with the parameters of the model(s) to be used to calculate
+#'   anticipated variance (see buildStrataDF). For type "spatial" the variance in a
+#'   stratum is s1^2 / fitting + s2^2, with optional columns fitting (default 1), nugget
+#'   (default 0), vgm_model (variogram model of the errors: "exponential" (default), "spherical"
+#'   or "gaussian", or the gstat abbreviations "Exp", "Sph", "Gau"), kappa (default 3, as in
+#'   optimStrata; not used by the spherical model) and gamma (default 0 here); fitting must be 1
+#'   when sig2 > 0.
+#'   Default is null.
+#' @param vett vector of values indicating how the units in the dataset must
+#'   be aggregated in strata.
+#' @param dominio Value indicating the domain in the dataset to be processed.
+#'
+#' @return
+#' A dataframe containing strata
+#'
+#' @author
+#' Giulio Barcaroli
+#'
+#' @examples
+#' data(swissmunicipalities)
+#' swissmunicipalities$id <- seq_len(nrow(swissmunicipalities))
+#' frame <- buildFrameDF(swissmunicipalities, id = "id", X = "POPTOT",
+#'                       Y = c("Pop020", "Pop2040"), domainvalue = "REG")
+#' # strata of domain 1: three classes of POPTOT
+#' dom1 <- frame[frame$domainvalue == 1, ]
+#' vett <- var.bin(dom1$X1, bins = 3)
+#' strata <- aggrStrata2(dataset = dom1,
+#'                       model = NULL,
+#'                       vett = vett,
+#'                       dominio = 1)
+#' strata
+#'
+#' @keywords survey
+#' @export
 aggrStrata2 <- function(dataset, 
                           model=NULL, 
                           vett,
                           dominio) {
+    # numbers are converted to character and back (stratum labels, X values):
+    # avoid scientific notation only inside this function, restoring the
+    # user's option on exit
+    op <- options(scipen = 100)
+    on.exit(options(op), add = TRUE)
     # stdev1 is for sampling data
     stdev1 <- function(x, w) {
         mx <- sum(x * w)/sum(w)
@@ -19,39 +82,33 @@ aggrStrata2 <- function(dataset,
         mx <- sum(x * w)/sum(w)
         sqrt(sum(w * (x - mx)^2)/(sum(w)))
     }
-    # stdev3 is for spatial models (part I)
-    stdev3 <- function(Y, W, beta1, beta2) {
-      a <- as.matrix(t(c(beta1,beta2)))
-      b <- cov(cbind(Y, W))
-      c <- as.matrix(c(beta1,beta2))
-      sqrt (a %*% b %*% c)
-    }
-    # stdev4 is for spatial models (part II)
-    stdev4 <- function(df,psill,range) {
+    # (stdev3, the unweighted standard deviation with divisor n - 1 of the
+    # predictions of the spatial model, was removed: stdev1 / stdev2 are used
+    # on the predictions, as for the other model types)
+    # stdev4 is for spatial models (part II): mean over the pairs of distinct
+    # units of s2_i + s2_j - 2 Cov(e_i, e_j), with s2_i = psill * Y_i^(2 gamma)
+    # and Cov(e_i, e_j) = (1 - nugget) s_i s_j rho(d_ij), rho being the
+    # correlation function of the variogram model (see spatialCorrelation.R)
+    # (same formula as stdev4() in buildStrataDF.cpp)
+    stdev4 <- function(df, Y, psill, range, gamma = 0, kappa = 3, nugget = 0,
+                       vgm_model = "exponential") {
       dist <- sqrt((outer(df$LON,df$LON,"-"))^2+(outer(df$LAT,df$LAT,"-"))^2)
-      var_ntimes <- rep(psill,nrow(df))
-      prod_couples_std <- as.matrix(outer(sqrt(var_ntimes),sqrt(var_ntimes),"*"))
-      sum_couples_var <- as.matrix(outer(var_ntimes,var_ntimes,"+"))
-      spatial_autocovariance <- prod_couples_std * exp(-1*dist/(range+0.0000001))
-      D2<-sum_couples_var-2*spatial_autocovariance
+      var_ntimes <- psill * Y^(2 * gamma)
+      sum_couples_var <- outer(var_ntimes, var_ntimes, "+")
+      if (range > 0 && nugget < 1) {
+        spatial_autocovariance <- (1 - nugget) * sqrt(outer(var_ntimes, var_ntimes, "*")) *
+          spatialCorr(dist, range, kappa, vgm_model)
+      } else {
+        spatial_autocovariance <- 0
+      }
+      D2 <- sum_couples_var - 2 * spatial_autocovariance
+      diag(D2) <- 0
       var2 <- sum(D2)/(2*nrow(df)^2)
       sqrt (var2)
     }
-    # covar is for spatial models (part III)
-    cov1 <- function(df,psill,range,Y,W,beta1,beta2) {
-      
-      preds <- beta1 * Y + beta2 * W
-      dist <- sqrt((outer(df$LON, df$LON, "-"))^2 + (outer(df$LAT, df$LAT, "-"))^2)
-      std_eps_ntimes <- sqrt(rep(psill, nrow(df)))
-      v <- var(preds)
-      v <- ifelse(is.na(v),0,v)
-      std_pred_ntimes <- sqrt(rep(v,nrow(df)))
-      prod_couples_std <- as.matrix(outer(std_eps_ntimes,std_pred_ntimes ),"*")
-      spatial_autocovariance <- prod_couples_std * exp(-1 * dist/(range + 1e-07))
-      D2 <-  2 * spatial_autocovariance
-      var2 <- sum(D2)/(2 * nrow(df)^2)
-      sqrt(var2)
-    }
+    # (until version 1.6 a third term, a covariance between the predictions and
+    # the errors, was added: under the model the errors are uncorrelated with the
+    # predictions, and the C++ implementation in buildStrataDF() never had it)
     colnames(dataset) <- toupper(colnames(dataset))
     # if (is.factor(dataset$DOMAINVALUE)) levels(dataset$DOMAINVALUE) <- levels(droplevels(dataset$DOMAINVALUE))
     nvarX <- length(grep("X", names(dataset)))
@@ -74,7 +131,7 @@ aggrStrata2 <- function(dataset,
         if (model$type[i] == "spatial") {
           if (is.na(model$beta2[i])) stop("beta2 for Y variable ",i,"must be specified")
           if (is.na(model$range[i])) stop("range for Y variable ",i,"must be specified")
-          if (is.null(dataset$LON) | is.null(dataset$LON) ) stop("Missing coordinates on sampling frame")
+          if (is.null(dataset$LON) | is.null(dataset$LAT) ) stop("Missing coordinates on sampling frame")
         }
         if (model$type[i] == "linear" & is.na(model$gamma[i])) stop("gamma for Y variable ",i,"must be specified")
       }
@@ -109,10 +166,13 @@ aggrStrata2 <- function(dataset,
         stmt <- paste("Y <- domain$Y", i, "[!is.na(domain$Y", 
             i, ")]", sep = "")
         eval(parse(text = stmt))
+        # W (spatial model) for the same units as Y (units with missing Y are
+        # skipped); 0 if the column is missing, as in buildStrataDF()
         W <- NULL
-        stmt <- paste("W <- domain$W", i, "[!is.na(domain$W", 
+        stmt <- paste("W <- domain$W", i, "[!is.na(domain$Y", 
                       i, ")]", sep = "")
         eval(parse(text = stmt))
+        if (is.null(W)) W <- rep(0, length(Y))
         stmt <- paste("WEIGHT <- domain$WEIGHT[!is.na(domain$Y", 
             i, ")]", sep = "")
         eval(parse(text = stmt))
@@ -146,7 +206,10 @@ aggrStrata2 <- function(dataset,
                           stdev, "(df[,x],df[,w]), x='Y", i, "', w='WEIGHT')", 
                           sep = "")
             eval(parse(text=stmt))
-            st <- paste("gammas <- tapply(Y^model$gamma[",i,"],STRATO,sum) / as.numeric(table(STRATO))",sep="")
+            # heteroscedastic residual variance sig2 * Y^(2*gamma), consistent with
+            # computeGamma() (sd of residuals proportional to x^gamma) and with
+            # the C++ implementation in buildStrataDF()
+            st <- paste("gammas <- tapply(Y^(2*model$gamma[",i,"]),STRATO,sum) / as.numeric(table(STRATO))",sep="")
             eval(parse(text=st))
             st <- paste("S",i," <- sqrt(S",i,"^2 * model$beta[",i,"]^2 + model$sig2[",i,"] * gammas)",sep="")
             eval(parse(text=st))   
@@ -181,32 +244,45 @@ aggrStrata2 <- function(dataset,
             eval(parse(text = stmt))
             l.split <- split(samp, samp$STRATO, drop = TRUE)
             #-- PART I ---------------
-            stdev = "stdev3"
+            # standard deviation of the predictions beta * Y + beta2 * W, with
+            # the same divisor as the other model types (stdev1 for sample data,
+            # stdev2 for frame data); 'stdev' is not overwritten, so that the
+            # following Y variables keep the right function
             beta1 <- model$beta[i]
             beta2 <- model$beta2[i]
-            # st <- paste("gammas <- tapply(Y^model$gamma[",i,"],STRATO,sum) / as.numeric(table(STRATO))",sep="")
-            # eval(parse(text=st))
-            stdev <- "stdev3"
-            stmt <- paste("sd1 <- sapply(l.split, function(df,y,w) ",
-                          stdev, "(df[,y],df[,w],beta1,beta2), y = 'Y",i,"',w = 'W",i,"')",
-                          sep = "")
+            stmt <- paste("sd1 <- sapply(l.split, function(df) ", stdev,
+                          "(beta1 * df$Y", i, " + beta2 * df$W", i, ", df$WEIGHT))", sep = "")
             eval(parse(text=stmt))
             #-- PART II ---------------
             psill <- model$sig2[i]
             range <- model$range[i]
-            sd2 <- sapply(l.split, function(df) stdev4(df,psill,range))
+            # optional parameters (as in buildStrataDF): gamma (default 0),
+            # fitting (default 1), nugget (default 0), kappa (default 3),
+            # vgm_model (default exponential)
+            opt <- function(name, default) {
+              v <- if (name %in% colnames(model)) model[[name]][i] else NA
+              if (is.na(v)) default else v
+            }
+            gam <- opt("gamma", 0); fit <- opt("fitting", 1)
+            nug <- opt("nugget", 0); kap <- opt("kappa", 3)
+            vgm <- vgmModelNames(as.character(opt("vgm_model", "exponential")))
+            if (!is.finite(kap) || kap <= 0) stop("kappa must be a finite value > 0 in model for spatial type")
+            if (fit <= 0) stop("fitting must be > 0 in model for spatial type")
+            if (nug < 0 || nug > 1) stop("nugget must be in [0, 1] in model for spatial type")
+            if (fit < 1 && psill > 0)
+              stop("model of type 'spatial': fitting < 1 cannot be used together with sig2 > 0 ",
+                   "(the error variance would be counted twice). Omit fitting (default 1).",
+                   call. = FALSE)
+            stmt <- paste("sd2 <- sapply(l.split, function(df) stdev4(df, df$Y", i,
+                          ", psill, range, gam, kap, nug, vgm))", sep = "")
+            eval(parse(text = stmt))
             # stdev <- "stdev4"
             # stmt2 <- paste("sd2 <- sapply(l.split, function(df) ",
             #               stdev, "(df,psill,range))",
             #               sep = "")
             # eval(parse(text=stmt2))
-            #-- PART III ---------------
-            stmt <- paste("cov1 <- sapply(l.split, function(df,y,w) ",
-                           "cov1(df,psill,range,df[,y],df[,w],beta1,beta2), y = 'Y",i,"',w = 'W",i,"')",
-                           sep = "")
-            eval(parse(text=stmt))
             #-- TOTAL S ---------------
-            st <- paste("S",i," <- sqrt(sd1^2 + sd2^2 + cov1^2)",sep="")
+            st <- paste("S",i," <- sqrt(sd1^2 / fit + sd2^2)",sep="")
             eval(parse(text=st))
           }
         }
@@ -256,18 +332,18 @@ aggrStrata2 <- function(dataset,
     }
     colnames(strata) <- toupper(colnames(strata))
     strata$DOM1 <- as.factor(strata$DOM1)
-    options("scipen"=100)
     indx <- sapply(strata, is.factor)
     strata[indx] <- lapply(strata[indx], function(x) as.numeric(as.character(x)))
       for (j in (1:nvarX)) {
         stmt <- paste("strata$X",j," <- as.numeric(strata$X",j,")",sep="")
         eval(parse(text=stmt))
       }
-      for (j in (1:nrow(strata))) {
-        stmt <- paste("strata$M",i,"[j] <- ifelse(strata$M",i,"[j] == 0,0.000000000000001,strata$M",i,"[j])",sep="")
-        eval(parse(text=stmt))
+      # replace null means with a tiny positive value, for every Y variable
+      for (i in 1:nvarY) {
+        mcol <- paste0("M", i)
+        strata[[mcol]][strata[[mcol]] == 0] <- 0.000000000000001
       }
-#    cat("\nNumber of strata: ",nrow(strata))
-#    cat("\n... of which with only one unit: ",sum(strata$N==1))
+    # cat("\nNumber of strata: ",nrow(strata))
+    # cat("\n... of which with only one unit: ",sum(strata$N==1))
     return(strata)
 }

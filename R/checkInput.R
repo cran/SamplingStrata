@@ -1,3 +1,42 @@
+# ==============================================================================
+# File:      checkInput.R
+# Functions: checkInput() [exported]
+#
+# Purpose:
+#   Checks the structure of the input dataframes "errors", "strata" and
+#   "frame" (required columns, number of target variables, domain codes) and
+#   the consistency among them, stopping with an informative message when a
+#   problem is found.
+# ==============================================================================
+
+#' @title Checks the inputs to the package: dataframes "errors", "strata" and "sampling frame"
+#'
+#' @description
+#' This functions checks the internal structure of the different input dataframes ("errors", "strata" and "sampling frame"),
+#' and also the correctness of the relationships among them.
+#'
+#' @param errors Dataframe containing the precision levels expressed in terms of
+#'   maximum acceptable coefficients of variation that
+#'   estimates of target variables Y's of the survey must comply.
+#' @param strata Dataframe containing the information related to strata.
+#' @param sampframe Dataframe containing the information related to all the units belonging to the population of interest.
+#'
+#' @author
+#' Giulio Barcaroli
+#'
+#' @examples
+#' \dontrun{
+#' library(SamplingStrata)
+#' data(swisserrors)
+#' data(swissstrata)
+#' data(swissframe)
+#' checkInput(swisserrors,swissstrata,swissframe)
+#' checkInput(strata=swissstrata,sampframe=swissframe)
+#' checkInput(strata=swissstrata)
+#' }
+#'
+#' @keywords survey
+#' @export
 checkInput <- function (errors = NULL, strata = NULL, sampframe = NULL) 
 {
   if (!is.null(strata)) {
@@ -56,13 +95,45 @@ checkInput <- function (errors = NULL, strata = NULL, sampframe = NULL)
         1) 
       stop("In frame dataframe the indication of the domain (DOMAINVALUE) is missing")
     for (i in (1:(sum(grepl("Y", colnames(sampframe)))))) {
-      stmt <- paste("if (min(sampframe$Y",i,") < 0) stop('Variable Y",i," has negative values in sampframe')",sep="")
+      stmt <- paste("if (min(sampframe$Y",i,", na.rm = TRUE) < 0) stop('Variable Y",i," has negative values in sampframe
+                    This can cause an incorrect optimization
+                    if the mean of the variable is negative
+                    in one or more domains.
+                    In this case you should use a derived variable with shifted values')",sep="")
       eval(parse(text=stmt))
     }
+    # for (i in (1:(sum(grepl("Y", colnames(sampframe)))))) {
+    #   eval(parse(text=paste0("y <- sampframe$Y",i)))
+    #   result <- tryCatch({
+    #     if (min(y) < 0) {
+    #       warning("")
+    #     }
+    #     # your function here
+    #   }, warning = function(w) {
+    #     message("*** Variable Y",i," has negative values in sampframe ***
+    # This can cause an incorrect optimization
+    # if the mean of the variable is negative in one or more domains
+    # In this case you should use a derived variable with shifted values
+    #             ")
+    #   })
+    # }  
     for (i in (1:(sum(grepl("X", colnames(sampframe)))))) {
-      stmt <- paste("if (min(sampframe$X",i,") < 0) stop('Variable X",i," has negative values in sampframe')",sep="")
+      stmt <- paste("if (min(sampframe$X",i,", na.rm = TRUE) < 0) stop('Variable X",i," has negative values in sampframe')",sep="")
       eval(parse(text=stmt))
     }
+    # for (i in (1:(sum(grepl("X", colnames(sampframe)))))) {
+    #   eval(parse(text=paste0("x <- sampframe$X",i)))
+    #   result <- tryCatch({
+    #     if (min(x) < 0) {
+    #       warning("")
+    #     }
+    #     # your function here
+    #   }, warning = function(w) {
+    #     message("*** Variable X",i," has negative values in sampframe ***
+    # This may cause an incorrect optimization
+    #             ")
+    #   })
+    # } 
   }
   if (!is.null(sampframe) && !is.null(strata)) {
     if (sum(grepl("S+[0123456789]", toupper(colnames(strata)), 

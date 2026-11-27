@@ -1,3 +1,13 @@
+# ==============================================================================
+# File:      rbgaSpatial.R
+# Functions: rbgaSpatial() [internal]
+#
+# Purpose:
+#   Genetic algorithm with real-valued chromosomes in [0, 1] (cut points of the
+#   X variables) used by the "spatial" method (strataGenalgSpatial()). Modified
+#   version of the function in the package "genalg".
+# ==============================================================================
+
 # It optimizes a binary chromosome using a genetic algorithm.
 #
 #----- Modification
@@ -14,6 +24,8 @@ rbgaSpatial <- function(dataset,
                  fitting,
                  range,
                  kappa,
+                 nugget,
+                 vgm_model,
                  minnumstr,
                  errors,
                  ncuts,
@@ -53,6 +65,10 @@ rbgaSpatial <- function(dataset,
     if (iters < 1) {
         stop("The number of iterations must be at least 1.");
     }
+    # elitism = elitism_rate * popSize may be non-integer: with a fractional
+    # value the index ranges 1:elitism and (elitism+1):popSize leave the last
+    # individual of each new generation empty (NA)
+    elitism = floor(elitism)
     if (!(elitism < popSize)) {
         stop("The population size must be greater than the elitism.");
     }
@@ -113,6 +129,8 @@ rbgaSpatial <- function(dataset,
                                       fitting,
                                       range,
                                       kappa,
+                                      nugget,
+                                      vgm_model,
                                       minnumstr,
                                       errors,
                                       population[object,],
